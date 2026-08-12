@@ -1,0 +1,283 @@
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font-sans)}
+
+  .app{padding:1rem 0}
+
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:1.5rem;padding-bottom:1rem;border-bottom:0.5px solid var(--border)}
+  .toolbar h2{font-size:16px;font-weight:500;color:var(--text-primary);flex:1}
+
+  .upload-zone{border:1.5px dashed var(--border-strong);border-radius:var(--radius);padding:1.5rem;text-align:center;cursor:pointer;transition:background .15s;margin-bottom:1rem;color:var(--text-secondary);font-size:14px}
+  .upload-zone:hover{background:var(--surface-1)}
+  .upload-zone i{font-size:28px;display:block;margin-bottom:8px;color:var(--text-muted)}
+  .upload-zone input{display:none}
+
+  .sides-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem}
+  .side-panel{border:0.5px solid var(--border);border-radius:12px;padding:1rem;background:var(--surface-1)}
+  .side-panel h3{font-size:13px;font-weight:500;color:var(--text-secondary);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+
+  .card-preview-wrap{display:flex;justify-content:center;align-items:center;min-height:110px;background:var(--surface-0);border-radius:8px;overflow:hidden;border:0.5px solid var(--border);position:relative}
+  .card-preview-wrap img{width:100%;height:100%;object-fit:contain;display:block}
+  .placeholder-card{width:100%;height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--text-muted)}
+  .placeholder-card i{font-size:24px}
+  .placeholder-card span{font-size:12px}
+
+  .remove-btn{position:absolute;top:6px;right:6px;background:var(--bg-danger);color:var(--text-danger);border:none;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px}
+
+  .btn{padding:8px 16px;border-radius:var(--radius);border:0.5px solid var(--border-strong);background:transparent;color:var(--text-primary);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .12s}
+  .btn:hover{background:var(--surface-1)}
+  .btn.primary{background:var(--fill-accent);color:var(--on-accent);border-color:transparent}
+  .btn.primary:hover{background:var(--fill-accent-hover)}
+  .btn i{font-size:15px}
+
+  .settings-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1rem}
+  .setting-item label{font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px}
+  .setting-item select,.setting-item input[type=number]{width:100%;font-size:13px;padding:6px 8px;border-radius:var(--radius);border:0.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary)}
+
+  .info-bar{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:6px;margin-bottom:1rem}
+  .info-bar i{font-size:14px}
+
+  /* ── PRINT PREVIEW ── */
+  .preview-label{font-size:12px;color:var(--text-secondary);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+  .preview-label i{font-size:14px}
+
+  .print-sheet{background:white;border:0.5px solid var(--border);border-radius:8px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:0;width:fit-content;margin:0 auto}
+
+  /* MyKad: 85.6 × 54mm — rendered at 3.78px/mm ≈ x3 for screen preview */
+  /* At 96dpi: 1mm = 3.7795px. Card = 323.5 × 204.1px. We show at ~80% */
+  .kad-slot{width:257px;height:163px;border:0.5px solid #ccc;border-radius:8px;overflow:hidden;background:#f0f0f0;display:flex;align-items:center;justify-content:center;position:relative}
+  .kad-slot img{width:100%;height:100%;object-fit:fill}
+  .kad-slot .empty-slot{color:#aaa;font-size:12px;text-align:center;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .kad-slot .empty-slot i{font-size:20px}
+
+  .gap-line{width:257px;height:4mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .gap-line hr{width:100%;border:none;border-top:0.5px dashed #ccc}
+
+  .cut-marks{position:relative;width:257px}
+
+  @media print {
+    .app > *:not(.print-area){display:none !important}
+    .print-area{display:block !important}
+    body{margin:0;padding:0}
+  }
+
+  /* ── PRINT AREA (hidden except on print) ── */
+  .print-area{display:none}
+
+  @page{
+    size: A4;
+    margin: 0;
+  }
+</style>
+
+<div class="app">
+
+  <div class="toolbar">
+    <i class="ti ti-id-badge-2" style="font-size:20px;color:var(--text-accent)" aria-hidden="true"></i>
+    <h2>MyKad print tool</h2>
+    <button class="btn" onclick="resetAll()"><i class="ti ti-refresh" aria-hidden="true"></i> Reset</button>
+    <button class="btn primary" onclick="doPrint()"><i class="ti ti-printer" aria-hidden="true"></i> Print</button>
+  </div>
+
+  <div class="sides-row">
+    <div class="side-panel">
+      <h3><i class="ti ti-id" style="font-size:16px" aria-hidden="true"></i> Front side</h3>
+      <div class="card-preview-wrap" id="front-wrap">
+        <div class="placeholder-card">
+          <i class="ti ti-photo-up" aria-hidden="true"></i>
+          <span>No image</span>
+        </div>
+        <button class="remove-btn" id="front-remove" onclick="removeImg('front')" style="display:none" title="Remove"><i class="ti ti-x" style="font-size:11px" aria-hidden="true"></i></button>
+      </div>
+      <label class="upload-zone" style="margin-top:10px" for="front-input">
+        <i class="ti ti-upload" aria-hidden="true"></i>
+        Click to upload front image
+        <input type="file" id="front-input" accept="image/*" onchange="loadImg('front', this)">
+      </label>
+    </div>
+
+    <div class="side-panel">
+      <h3><i class="ti ti-id-badge" style="font-size:16px" aria-hidden="true"></i> Back side</h3>
+      <div class="card-preview-wrap" id="back-wrap">
+        <div class="placeholder-card">
+          <i class="ti ti-photo-up" aria-hidden="true"></i>
+          <span>No image</span>
+        </div>
+        <button class="remove-btn" id="back-remove" onclick="removeImg('back')" style="display:none" title="Remove"><i class="ti ti-x" style="font-size:11px" aria-hidden="true"></i></button>
+      </div>
+      <label class="upload-zone" style="margin-top:10px" for="back-input">
+        <i class="ti ti-upload" aria-hidden="true"></i>
+        Click to upload back image
+        <input type="file" id="back-input" accept="image/*" onchange="loadImg('back', this)">
+      </label>
+    </div>
+  </div>
+
+  <div class="settings-row">
+    <div class="setting-item">
+      <label>Paper size</label>
+      <select id="paper-size" onchange="updatePreview()">
+        <option value="A4">A4 (210 × 297 mm)</option>
+        <option value="Letter">Letter (216 × 279 mm)</option>
+      </select>
+    </div>
+    <div class="setting-item">
+      <label>Gap between cards (mm)</label>
+      <input type="number" id="gap-mm" value="4" min="0" max="20" onchange="updatePreview()">
+    </div>
+  </div>
+
+  <div class="info-bar">
+    <i class="ti ti-info-circle" aria-hidden="true"></i>
+    MyKad standard size: 85.6 × 54 mm (ISO/IEC 7810 ID-1). Images will be stretched to fit exactly.
+  </div>
+
+  <div class="preview-label">
+    <i class="ti ti-eye" aria-hidden="true"></i>
+    Print preview (centered on page)
+  </div>
+
+  <div class="print-sheet" id="preview-sheet">
+    <div class="kad-slot" id="prev-front">
+      <div class="empty-slot"><i class="ti ti-id" aria-hidden="true"></i>Front</div>
+    </div>
+    <div class="gap-line"><hr></div>
+    <div class="kad-slot" id="prev-back">
+      <div class="empty-slot"><i class="ti ti-id-badge" aria-hidden="true"></i>Back</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- PRINT AREA: injected on print -->
+<div class="print-area" id="print-area"></div>
+
+<script>
+  const imgs = { front: null, back: null };
+
+  function loadImg(side, input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      imgs[side] = e.target.result;
+      updatePreview();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removeImg(side) {
+    imgs[side] = null;
+    document.getElementById(side + '-input').value = '';
+    updatePreview();
+  }
+
+  function resetAll() {
+    imgs.front = null; imgs.back = null;
+    ['front','back'].forEach(s => document.getElementById(s+'-input').value = '');
+    updatePreview();
+  }
+
+  function updatePreview() {
+    ['front','back'].forEach(side => {
+      const wrap = document.getElementById(side + '-wrap');
+      const removeBtn = document.getElementById(side + '-remove');
+      if (imgs[side]) {
+        wrap.innerHTML = `<img src="${imgs[side]}" alt="${side} of card">`;
+        wrap.appendChild(removeBtn);
+        removeBtn.style.display = 'flex';
+      } else {
+        const icon = side === 'front' ? 'ti-id' : 'ti-id-badge';
+        const label = side.charAt(0).toUpperCase() + side.slice(1);
+        wrap.innerHTML = `<div class="placeholder-card"><i class="ti ${icon}" aria-hidden="true"></i><span>No image</span></div>`;
+        wrap.appendChild(removeBtn);
+        removeBtn.style.display = 'none';
+      }
+
+      const prev = document.getElementById('prev-' + side);
+      if (imgs[side]) {
+        prev.innerHTML = `<img src="${imgs[side]}" alt="${side}">`;
+      } else {
+        const icon = side === 'front' ? 'ti-id' : 'ti-id-badge';
+        const label = side.charAt(0).toUpperCase() + side.slice(1);
+        prev.innerHTML = `<div class="empty-slot"><i class="ti ${icon}" aria-hidden="true"></i>${label}</div>`;
+      }
+    });
+
+    const gapMm = parseFloat(document.getElementById('gap-mm').value) || 4;
+    const gapPx = gapMm * 3.7795 * 0.8;
+    document.querySelector('.gap-line').style.height = Math.max(gapPx, 4) + 'px';
+  }
+
+  function doPrint() {
+    const gapMm = parseFloat(document.getElementById('gap-mm').value) || 4;
+
+    const frontSrc = imgs.front
+      ? `<img src="${imgs.front}" style="width:85.6mm;height:54mm;display:block;object-fit:fill">`
+      : `<div style="width:85.6mm;height:54mm;background:#eee;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;font-family:sans-serif">Front (no image)</div>`;
+
+    const backSrc = imgs.back
+      ? `<img src="${imgs.back}" style="width:85.6mm;height:54mm;display:block;object-fit:fill">`
+      : `<div style="width:85.6mm;height:54mm;background:#eee;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;font-family:sans-serif">Back (no image)</div>`;
+
+    const paper = document.getElementById('paper-size').value;
+    const paperW = paper === 'A4' ? '210mm' : '216mm';
+    const paperH = paper === 'A4' ? '297mm' : '279mm';
+
+    const printWin = window.open('', '_blank', 'width=800,height=900');
+    printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>MyKad Print</title>
+<style>
+  @page { size: ${paperW} ${paperH}; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: ${paperW};
+    height: ${paperH};
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: white;
+  }
+  .card-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+  .card-slot {
+    width: 85.6mm;
+    height: 54mm;
+    overflow: hidden;
+    border-radius: 3mm;
+    border: 0.3mm solid #bbb;
+  }
+  .card-slot img {
+    width: 85.6mm;
+    height: 54mm;
+    display: block;
+    object-fit: fill;
+  }
+  .gap { height: ${gapMm}mm; width: 85.6mm; border-left: 0.2mm dashed #ccc; border-right: 0.2mm dashed #ccc; }
+  .cut-hint { width: 85.6mm; text-align: center; font-size: 7pt; color: #bbb; font-family: sans-serif; margin-top: 3mm; }
+</style>
+</head>
+<body>
+<div class="card-wrap">
+  <div class="card-slot">${frontSrc}</div>
+  <div class="gap"></div>
+  <div class="card-slot">${backSrc}</div>
+  <div class="cut-hint">Cut along dashed lines &bull; 85.6 &times; 54 mm</div>
+</div>
+<script>window.onload=()=>{window.print();}<\/script>
+</body>
+</html>`);
+    printWin.document.close();
+  }
+
+  updatePreview();
+</script>
